@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private val downloadLock = Mutex()
+internal class InvalidArchive : IOException("Invalid annual video")
 
 private fun archiveSize(url: String): Long = request(url, "0-0") {
   val length = it.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull()
@@ -55,13 +56,8 @@ internal suspend fun saveArchive(
         }
       }
     }
-    try {
-      check(part.length() == length)
-      validate(part)
-    } catch (e: Exception) {
-      part.delete()
-      throw e
-    }
+    check(part.length() == length)
+    validate(part)
     check(part.renameTo(target))
   }
 }
@@ -91,24 +87,31 @@ internal fun OfflineButton(nasa: Nasa, frame: Frame, series: Series, onChange: (
   var size by remember { mutableLongStateOf(target.length()) }
   var received by remember { mutableLongStateOf(File(target.path + ".part").length()) }
   var loading by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+  val partial = File(target.path + ".part")
   var attempt by remember { mutableIntStateOf(0) }
   val url = series.movie(frame.year)
   LaunchedEffect(attempt, loading) {
-    error = false
+    error = null
     try {
       if (size == 0L) size = withContext(Dispatchers.IO) { archiveSize(url) }
       if (loading) {
         nasa.observation(frame, series)
-        saveArchive(url, target, size, { received = it }) { nasa.pictures.validate(it, frame) }
+        saveArchive(url, target, size, { received = it }) { nasa.pictures.validate(it, frame.year) }
         saved = true
         show = false
         onChange()
       }
     } catch (e: CancellationException) {
       throw e
-    } catch (_: Exception) {
-      error = true
+    } catch (e: Exception) {
+      android.util.Log.w("Luna", "Archive ${frame.year}: $received of $size bytes", e)
+      received = partial.length()
+      error = when {
+        e is InvalidArchive -> "Ungültige Jahresdatei"
+        size > 0 && received == size -> "Jahresdatei konnte nicht geprüft oder gespeichert werden"
+        else -> "Download fehlgeschlagen"
+      }
     }
   }
   AlertDialog(
@@ -120,11 +123,11 @@ internal fun OfflineButton(nasa: Nasa, frame: Frame, series: Series, onChange: (
         val hours = Year.of(frame.year).length() * 24
         val mb = if (size == 0L) "…" else "${size / 1_000_000} MB"
         Text("$hours Bilder  ·  4K  ·  $mb")
-        if (error) Text("Download fehlgeschlagen", color = MaterialTheme.colorScheme.error)
+        if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
         else if (loading) {
           Spacer(Modifier.height(16.dp))
           LinearProgressIndicator(progress = { received.toFloat() / size }, modifier = Modifier.fillMaxWidth())
-          Text("${received * 100 / size} %")
+          Text(if (received == size) "Datei wird geprüft …" else "${received * 100 / size} %")
         }
       }
     },
@@ -136,14 +139,22 @@ internal fun OfflineButton(nasa: Nasa, frame: Frame, series: Series, onChange: (
             show = false
           }
         }) { Text("Download löschen") }
-        error -> Retry { attempt++ }
+        error != null -> Retry { attempt++ }
         !loading -> TextButton(onClick = { loading = true }, enabled = size > 0) {
           Text(if (received > 0) "Fortsetzen" else "Herunterladen")
         }
       }
     },
     dismissButton = {
-      TextButton(onClick = { show = false }) { Text(if (loading && !error) "Pausieren" else "Schließen") }
+      if (error != null && received > 0) {
+        TextButton(onClick = {
+          if (partial.delete()) {
+            received = 0
+            attempt++
+          }
+        }) { Text("Neu laden") }
+      }
+      TextButton(onClick = { show = false }) { Text(if (loading && error == null) "Pausieren" else "Schließen") }
     }
   )
 }

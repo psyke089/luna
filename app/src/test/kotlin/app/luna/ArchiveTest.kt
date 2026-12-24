@@ -12,6 +12,25 @@ import org.junit.rules.TemporaryFolder
 class ArchiveTest {
   @get:Rule val folder = TemporaryFolder()
 
+  @Test fun failedFinalCheckKeepsAllBytesAndRetryNeedsNoNetwork() {
+    val file = File(folder.root, "2027.mp4")
+    val part = File(file.path + ".part")
+    part.writeText("abcdef")
+    val offline = "http://127.0.0.1:1/movie"
+    assertThrows(InvalidArchive::class.java) {
+      runBlocking {
+        saveArchive(offline, file, 6, { fail() }) { throw InvalidArchive() }
+      }
+    }
+    assertFalse(file.exists())
+    assertEquals("abcdef", part.readText())
+    runBlocking {
+      saveArchive(offline, file, 6, { fail() }) { assertEquals("abcdef", it.readText()) }
+    }
+    assertFalse(part.exists())
+    assertEquals("abcdef", file.readText())
+  }
+
   @Test fun interruptedDownloadResumesAndPublishesOnlyAfterValidation() {
     val file = File(folder.root, "2026.mp4")
     val partial = File(file.path + ".part")

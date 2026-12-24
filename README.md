@@ -32,7 +32,9 @@ Die angezeigten Daten sind daher Näherungen.
   in einer Datei mit 315.145.101 Bytes. Bei 30 Bildern pro Sekunde entspricht
   jedes Einzelbild einer Stunde ab dem 1. Januar um 00:00 UTC. Schaltjahre
   enthalten 8.784 Bilder. Die Wiedergabe einzelner Bilder erfordert einen
-  4K-Decoder. Luna prüft den Download durch Dekodieren vor der Freigabe.
+  4K-Decoder. Vor der Freigabe prüft Luna Dateigröße, Videospur und Laufzeit.
+  Bei einem Fehler in der Abschlussprüfung bleibt die Datei für einen
+  weiteren Prüfversuch erhalten. „Neu laden“ startet den Download von vorn.
 - Ein unterbrochener Download lässt sich über den Pfeil fortsetzen. Das
   Häkchen öffnet die Option zum Löschen des Jahresdownloads. Ein neues
   Jahr wird separat heruntergeladen.

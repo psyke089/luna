@@ -8,7 +8,10 @@ import android.os.Build
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
+import java.time.Year
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,7 +65,15 @@ class MoonImages(directory: File, private val storage: File) {
   suspend fun load(frame: Frame, series: Series): Bitmap = withContext(Dispatchers.IO) {
     lock.withLock {
       val file = archive(frame.year)
-      if (file.isFile) return@withLock decode(frame.number - 1) { it.setDataSource(file.path) }
+      if (file.isFile) {
+        try {
+          return@withLock decode(frame.number - 1) { it.setDataSource(file.path) }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          android.util.Log.w("Luna", "Cannot decode local frame $frame, trying cache", e)
+        }
+      }
       disk.get("${frame.year}-${frame.number}.jpg", { bytes ->
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Invalid image")
       }) {
@@ -76,8 +87,21 @@ class MoonImages(directory: File, private val storage: File) {
     }
   }
 
-  fun validate(file: File, frame: Frame) {
-    decode(frame.number - 1) { it.setDataSource(file.path) }.recycle()
+  // Checking the video index requires no 4K decoder and works for temporary .part files.
+  fun validate(file: File, year: Int) {
+    val reader = MediaMetadataRetriever()
+    try {
+      FileInputStream(file).use { reader.setDataSource(it.fd) }
+      val hours = Year.of(year).length() * 24
+      val duration = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+      val expected = hours * 1000L / 30
+      if (reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes" ||
+        duration == null || duration !in (expected - 1000)..(expected + 1000)) {
+        throw InvalidArchive()
+      }
+    } finally {
+      reader.release()
+    }
   }
 
   private fun decode(index: Int, source: (MediaMetadataRetriever) -> Unit): Bitmap {
