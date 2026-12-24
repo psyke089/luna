@@ -1,0 +1,36 @@
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+dist/
+local.properties
+/captures
+.externalNativeBuild
+.cxx
+*.iml
+.idea/
+
+# Signing material
+*.jks
+*.keystore
+keystore.properties
+
+# Scratch
+tmp/
+
+# Local and secret files
+*.local
+.env
+.env.*
+*.pem
+
+# Agent scratch
+.agents/
+.codex/
+
+# Python
+__pycache__/
+*.pyc
+
+.DS_Store
+.direnv/
