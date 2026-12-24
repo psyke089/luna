@@ -12,7 +12,7 @@ android {
     minSdk = 24
     targetSdk = 37
     versionCode = 1
-    versionName = "0.1.0"
+    versionName = "1.0.0"
   }
 
   val releaseStore = System.getenv("LUNA_STORE_FILE")
@@ -35,6 +35,7 @@ android {
     }
   }
   compileOptions {
+    isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
   }
@@ -56,6 +57,8 @@ kotlin {
 }
 
 dependencies {
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
+  implementation(libs.gson)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.activity.compose)
